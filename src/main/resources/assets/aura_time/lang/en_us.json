@@ -7,5 +7,7 @@
   "key.aura_time.speed": "Toggle Speed",
   "key.aura_time.mine": "Toggle Mine Speed",
   "key.aura_time.aim": "Toggle Auto Aim",
+  "key.aura_time.health": "Toggle Health Boost",
+  "key.aura_time.refill": "Refill Health and Hunger",
   "key.category.aura_time.main": "Aura Time"
 }
