@@ -8,21 +8,24 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.Comparator;
+import java.util.UUID;
 
 /**
- * Aura Time - client-side Kill Aura, ESP, item menu, gamemode switcher, and speed.
+ * Aura Time - client-side Kill Aura, ESP, item menu, gamemode switcher, speed, and mine speed.
  *  R = toggle aura on/off
- *  P = open config menu (range, hits per second, speed)
+ *  P = open config menu (range, hits per second, speed, mine speed)
  *  H = toggle ESP (glow outline on mobs and players, visible through walls)
  *  I = open the "Items, weapons, and more" menu
  *  G = open the gamemode switcher (singleplayer)
  *  V = toggle speed
+ *  B = toggle mine speed
  */
 public class AuraTimeClient implements ClientModInitializer {
     public static final String MOD_ID = "aura_time";
@@ -33,6 +36,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final int KEY_I = 73;
     private static final int KEY_G = 71;
     private static final int KEY_V = 86;
+    private static final int KEY_B = 66;
     private static final boolean HIT_PLAYERS = false; // keep false so the aura only hits mobs
 
     private static final double BASE_WALK_SPEED = 0.1;
@@ -42,6 +46,9 @@ public class AuraTimeClient implements ClientModInitializer {
     public static boolean espEnabled = false;
     private static boolean speedEnabled = false;
     private static boolean speedApplied = false;
+    private static boolean mineEnabled = false;
+    private static double mineApplied = -1;
+    private static LocalPlayer mineLastPlayer = null;
     private static double attackBudget = 0;
     private static boolean preloaded = false;
     private static KeyMapping toggleKey;
@@ -50,6 +57,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static KeyMapping itemKey;
     private static KeyMapping gamemodeKey;
     private static KeyMapping speedKey;
+    private static KeyMapping mineKey;
 
     @Override
     public void onInitializeClient() {
@@ -70,6 +78,8 @@ public class AuraTimeClient implements ClientModInitializer {
                 new KeyMapping("key.aura_time.gamemode", KEY_G, category));
         speedKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.speed", KEY_V, category));
+        mineKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.mine", KEY_B, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
     }
@@ -120,7 +130,14 @@ public class AuraTimeClient implements ClientModInitializer {
                     "Speed: " + (speedEnabled ? "ON (x" + AuraConfig.speedMultiplier + ")" : "OFF")));
         }
 
+        while (mineKey.consumeClick()) {
+            mineEnabled = !mineEnabled;
+            player.sendSystemMessage(Component.literal(
+                    "Mine speed: " + (mineEnabled ? "ON (x" + AuraConfig.mineSpeed + ")" : "OFF")));
+        }
+
         applySpeed(player);
+        applyMineSpeed(mc, player);
 
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
 
@@ -164,6 +181,40 @@ public class AuraTimeClient implements ClientModInitializer {
             }
             player.getAbilities().setFlyingSpeed(BASE_FLY_SPEED);
             speedApplied = false;
+        }
+    }
+
+    /**
+     * Scales block-breaking speed. The built-in server decides how fast blocks actually break,
+     * so the value is set on the server-side player too (singleplayer only).
+     * Also resets to 1x when you join a world, in case a previous session saved a boosted value.
+     */
+    private static void applyMineSpeed(Minecraft mc, LocalPlayer player) {
+        if (player != mineLastPlayer) {
+            mineLastPlayer = player;
+            mineApplied = -1; // force a re-apply for the new world
+        }
+
+        final double target = mineEnabled ? AuraConfig.mineSpeed : 1.0;
+        if (target == mineApplied) return;
+        mineApplied = target;
+
+        AttributeInstance mine = player.getAttribute(Attributes.BLOCK_BREAK_SPEED);
+        if (mine != null) {
+            mine.setBaseValue(target);
+        }
+
+        var server = mc.getSingleplayerServer();
+        if (server != null) {
+            final UUID id = player.getUUID();
+            server.execute(() -> {
+                ServerPlayer sp = server.getPlayerList().getPlayer(id);
+                if (sp == null) return;
+                AttributeInstance a = sp.getAttribute(Attributes.BLOCK_BREAK_SPEED);
+                if (a != null) {
+                    a.setBaseValue(target);
+                }
+            });
         }
     }
 }
