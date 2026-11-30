@@ -1,0 +1,69 @@
+package com.auratime;
+
+import net.minecraft.client.gui.components.AbstractSliderButton;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.util.function.IntConsumer;
+
+public class AuraConfigScreen extends Screen {
+
+    public AuraConfigScreen() {
+        super(Component.literal("Aura Time"));
+    }
+
+    @Override
+    protected void init() {
+        int w = 200;
+        int x = this.width / 2 - w / 2;
+        int y = this.height / 2 - 40;
+
+        this.addRenderableWidget(new IntSlider(x, y, w, 20,
+                "Range (blocks)", 1, 20, AuraConfig.range, v -> AuraConfig.range = v));
+
+        this.addRenderableWidget(new IntSlider(x, y + 30, w, 20,
+                "Hits per second", 1, 50, AuraConfig.hitsPerSecond, v -> AuraConfig.hitsPerSecond = v));
+
+        this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> this.onClose())
+                .bounds(x, y + 70, w, 20)
+                .build());
+    }
+
+    @Override
+    public void onClose() {
+        AuraConfig.save();
+        super.onClose();
+    }
+
+    private static class IntSlider extends AbstractSliderButton {
+        private final String label;
+        private final int min;
+        private final int max;
+        private final IntConsumer setter;
+
+        IntSlider(int x, int y, int w, int h, String label, int min, int max, int current, IntConsumer setter) {
+            super(x, y, w, h, Component.empty(), (current - min) / (double) (max - min));
+            this.label = label;
+            this.min = min;
+            this.max = max;
+            this.setter = setter;
+            updateMessage();
+        }
+
+        private int intValue() {
+            return (int) Math.round(min + this.value * (max - min));
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(Component.literal(label + ": " + intValue()));
+        }
+
+        @Override
+        protected void applyValue() {
+            this.value = (intValue() - min) / (double) (max - min); // snap to whole numbers
+            setter.accept(intValue());
+        }
+    }
+}
