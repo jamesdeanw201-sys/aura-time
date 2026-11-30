@@ -9,23 +9,27 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.Comparator;
+import java.util.Random;
 import java.util.UUID;
 
 /**
- * Aura Time - client-side Kill Aura, ESP, item menu, gamemode switcher, speed, and mine speed.
+ * Aura Time - client-side Kill Aura, ESP, item menu, gamemode switcher, speed, mine speed, auto aim.
  *  R = toggle aura on/off
- *  P = open config menu (range, hits per second, speed, mine speed)
+ *  P = open config menu
  *  H = toggle ESP (glow outline on mobs and players, visible through walls)
  *  I = open the "Items, weapons, and more" menu
  *  G = open the gamemode switcher (singleplayer)
  *  V = toggle speed
  *  B = toggle mine speed
+ *  N = toggle auto aim (aims at mob heads)
  */
 public class AuraTimeClient implements ClientModInitializer {
     public static final String MOD_ID = "aura_time";
@@ -37,10 +41,12 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final int KEY_G = 71;
     private static final int KEY_V = 86;
     private static final int KEY_B = 66;
+    private static final int KEY_N = 78;
     private static final boolean HIT_PLAYERS = false; // keep false so the aura only hits mobs
 
     private static final double BASE_WALK_SPEED = 0.1;
     private static final float BASE_FLY_SPEED = 0.05f;
+    private static final double AIM_RANGE = 24.0;
 
     private static boolean enabled = false;
     public static boolean espEnabled = false;
@@ -49,6 +55,12 @@ public class AuraTimeClient implements ClientModInitializer {
     private static boolean mineEnabled = false;
     private static double mineApplied = -1;
     private static LocalPlayer mineLastPlayer = null;
+    private static boolean aimEnabled = false;
+    private static LivingEntity aimTarget = null;
+    private static float aimYawError = 0f;
+    private static float aimPitchError = 0f;
+    private static int aimErrorAge = 0;
+    private static final Random RANDOM = new Random();
     private static double attackBudget = 0;
     private static boolean preloaded = false;
     private static KeyMapping toggleKey;
@@ -58,6 +70,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static KeyMapping gamemodeKey;
     private static KeyMapping speedKey;
     private static KeyMapping mineKey;
+    private static KeyMapping aimKey;
 
     @Override
     public void onInitializeClient() {
@@ -80,6 +93,8 @@ public class AuraTimeClient implements ClientModInitializer {
                 new KeyMapping("key.aura_time.speed", KEY_V, category));
         mineKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.mine", KEY_B, category));
+        aimKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.aim", KEY_N, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
     }
@@ -136,8 +151,16 @@ public class AuraTimeClient implements ClientModInitializer {
                     "Mine speed: " + (mineEnabled ? "ON (x" + AuraConfig.mineSpeed + ")" : "OFF")));
         }
 
+        while (aimKey.consumeClick()) {
+            aimEnabled = !aimEnabled;
+            aimTarget = null;
+            player.sendSystemMessage(Component.literal(
+                    "Auto aim: " + (aimEnabled ? "ON (" + AuraConfig.aimAccuracy + "%)" : "OFF")));
+        }
+
         applySpeed(player);
         applyMineSpeed(mc, player);
+        applyAim(mc, player);
 
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
 
@@ -163,6 +186,72 @@ public class AuraTimeClient implements ClientModInitializer {
             mc.gameMode.attack(player, target);
             attackBudget -= 1.0;
         }
+    }
+
+    /** Turns the player's view toward the head of the mob closest to the crosshair. */
+    private static void applyAim(Minecraft mc, LocalPlayer player) {
+        if (!aimEnabled || !player.isAlive() || player.isSpectator() || mc.gui.screen() != null) {
+            aimTarget = null;
+            return;
+        }
+
+        Vec3 eye = player.getEyePosition();
+        LivingEntity best = null;
+        double bestDiff = Double.MAX_VALUE;
+
+        for (LivingEntity e : mc.level.getEntitiesOfClass(
+                LivingEntity.class,
+                player.getBoundingBox().inflate(AIM_RANGE),
+                e -> e != player && e.isAlive() && !(e instanceof Player))) {
+            if (player.distanceTo(e) > AIM_RANGE) continue;
+            float[] ang = anglesTo(eye, e.getEyePosition()); // eye position = head height
+            double diff = Math.abs(Mth.wrapDegrees(ang[0] - player.getYRot()))
+                    + Math.abs(ang[1] - player.getXRot());
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                best = e;
+            }
+        }
+
+        if (best == null) {
+            aimTarget = null;
+            return;
+        }
+
+        double acc = AuraConfig.aimAccuracy / 100.0;
+
+        // Re-roll the aiming error when the target changes and about every 1.5 seconds.
+        aimErrorAge++;
+        if (best != aimTarget || aimErrorAge > 30) {
+            aimTarget = best;
+            aimErrorAge = 0;
+            double maxErr = (1.0 - acc) * 10.0; // degrees
+            aimYawError = (float) ((RANDOM.nextDouble() * 2 - 1) * maxErr);
+            aimPitchError = (float) ((RANDOM.nextDouble() * 2 - 1) * maxErr);
+        }
+
+        float[] ang = anglesTo(eye, best.getEyePosition());
+        float targetYaw = ang[0] + aimYawError;
+        float targetPitch = Mth.clamp(ang[1] + aimPitchError, -90f, 90f);
+
+        // Higher accuracy turns faster; 100% snaps straight onto the head.
+        float step = (float) (0.15 + 0.85 * acc);
+        float newYaw = player.getYRot() + Mth.wrapDegrees(targetYaw - player.getYRot()) * step;
+        float newPitch = player.getXRot() + (targetPitch - player.getXRot()) * step;
+
+        player.setYRot(newYaw);
+        player.setXRot(Mth.clamp(newPitch, -90f, 90f));
+    }
+
+    /** Returns {yaw, pitch} in degrees that look from one point to another. */
+    private static float[] anglesTo(Vec3 from, Vec3 to) {
+        double dx = to.x - from.x;
+        double dy = to.y - from.y;
+        double dz = to.z - from.z;
+        double flat = Math.sqrt(dx * dx + dz * dz);
+        float yaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, flat));
+        return new float[]{yaw, pitch};
     }
 
     /** Scales walking speed (survival) and flying speed (creative). Re-applied every tick. */
