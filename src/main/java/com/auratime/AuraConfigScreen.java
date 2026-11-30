@@ -17,7 +17,7 @@ public class AuraConfigScreen extends Screen {
     protected void init() {
         int w = 200;
         int x = this.width / 2 - w / 2;
-        int y = this.height / 2 - 60;
+        int y = this.height / 2 - 75;
 
         this.addRenderableWidget(new IntSlider(x, y, w, 20,
                 "Range (blocks)", 1, 20, AuraConfig.range, v -> AuraConfig.range = v));
@@ -28,8 +28,11 @@ public class AuraConfigScreen extends Screen {
         this.addRenderableWidget(new IntSlider(x, y + 60, w, 20,
                 "Speed (x)", 1, 20, AuraConfig.speedMultiplier, v -> AuraConfig.speedMultiplier = v));
 
+        this.addRenderableWidget(new IntSlider(x, y + 90, w, 20,
+                "Mine speed (x)", 1, 500, AuraConfig.mineSpeed, v -> AuraConfig.mineSpeed = v));
+
         this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> this.onClose())
-                .bounds(x, y + 100, w, 20)
+                .bounds(x, y + 130, w, 20)
                 .build());
     }
 
