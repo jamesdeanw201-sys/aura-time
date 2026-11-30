@@ -25,6 +25,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final int KEY_R = 82;
     private static final int KEY_P = 80;
     private static final int KEY_H = 72;
+      private static final int KEY_I = 73;
     private static final boolean HIT_PLAYERS = false; // keep false so the aura only hits mobs
 
     private static boolean enabled = false;
@@ -33,6 +34,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static KeyMapping toggleKey;
     private static KeyMapping configKey;
     private static KeyMapping espKey;
+     private static KeyMapping itemKey;
 
     @Override
     public void onInitializeClient() {
@@ -47,6 +49,8 @@ public class AuraTimeClient implements ClientModInitializer {
                 new KeyMapping("key.aura_time.config", KEY_P, category));
         espKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.esp", KEY_H, category));
+          itemKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.items", KEY_I, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
     }
@@ -72,6 +76,11 @@ public class AuraTimeClient implements ClientModInitializer {
             espEnabled = !espEnabled;
             player.sendSystemMessage(
                     Component.literal("ESP: " + (espEnabled ? "ON" : "OFF")));
+                  while (itemKey.consumeClick()) {
+            if (mc.gui.screen() == null) {
+                mc.setScreenAndShow(new ItemMenuScreen());
+            }
+        }
         }
 
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
