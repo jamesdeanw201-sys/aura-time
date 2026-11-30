@@ -29,7 +29,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final double ESP_RADIUS = 128.0;
 
     private static boolean enabled = false;
-    private static boolean espEnabled = false;
+    public static boolean espEnabled = false;
     private static double attackBudget = 0;
     private static KeyMapping toggleKey;
     private static KeyMapping configKey;
@@ -73,15 +73,10 @@ public class AuraTimeClient implements ClientModInitializer {
             espEnabled = !espEnabled;
             player.sendSystemMessage(
                     Component.literal("ESP: " + (espEnabled ? "ON" : "OFF")));
-            if (!espEnabled) {
-                setGlow(mc, player, false); // clear outlines right away
-            }
+          
         }
 
-        if (espEnabled) {
-            setGlow(mc, player, true);
-        }
-
+    
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
 
         // The game ticks 20 times per second, so build up "attack budget" each tick.
@@ -108,7 +103,6 @@ public class AuraTimeClient implements ClientModInitializer {
         }
     }
 
-    private static void setGlow(Minecraft mc, LocalPlayer self, boolean glow) {
         for (LivingEntity e : mc.level.getEntitiesOfClass(
                 LivingEntity.class,
                 self.getBoundingBox().inflate(ESP_RADIUS),
