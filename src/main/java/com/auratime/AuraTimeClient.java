@@ -26,7 +26,6 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final int KEY_P = 80;
     private static final int KEY_H = 72;
     private static final boolean HIT_PLAYERS = false; // keep false so the aura only hits mobs
-    private static final double ESP_RADIUS = 128.0;
 
     private static boolean enabled = false;
     public static boolean espEnabled = false;
@@ -73,10 +72,8 @@ public class AuraTimeClient implements ClientModInitializer {
             espEnabled = !espEnabled;
             player.sendSystemMessage(
                     Component.literal("ESP: " + (espEnabled ? "ON" : "OFF")));
-          
         }
 
-    
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
 
         // The game ticks 20 times per second, so build up "attack budget" each tick.
@@ -100,14 +97,6 @@ public class AuraTimeClient implements ClientModInitializer {
             }
             mc.gameMode.attack(player, target);
             attackBudget -= 1.0;
-        }
-    }
-
-        for (LivingEntity e : mc.level.getEntitiesOfClass(
-                LivingEntity.class,
-                self.getBoundingBox().inflate(ESP_RADIUS),
-                e -> e != self)) {
-            e.setGlowingTag(glow);
         }
     }
 }
