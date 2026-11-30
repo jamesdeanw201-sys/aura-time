@@ -9,17 +9,20 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.Comparator;
 
 /**
- * Aura Time - client-side Kill Aura, ESP, item menu, and gamemode switcher.
+ * Aura Time - client-side Kill Aura, ESP, item menu, gamemode switcher, and speed.
  *  R = toggle aura on/off
- *  P = open config menu (range, hits per second)
+ *  P = open config menu (range, hits per second, speed)
  *  H = toggle ESP (glow outline on mobs and players, visible through walls)
  *  I = open the "Items, weapons, and more" menu
  *  G = open the gamemode switcher (singleplayer)
+ *  V = toggle speed
  */
 public class AuraTimeClient implements ClientModInitializer {
     public static final String MOD_ID = "aura_time";
@@ -29,10 +32,16 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final int KEY_H = 72;
     private static final int KEY_I = 73;
     private static final int KEY_G = 71;
+    private static final int KEY_V = 86;
     private static final boolean HIT_PLAYERS = false; // keep false so the aura only hits mobs
+
+    private static final double BASE_WALK_SPEED = 0.1;
+    private static final float BASE_FLY_SPEED = 0.05f;
 
     private static boolean enabled = false;
     public static boolean espEnabled = false;
+    private static boolean speedEnabled = false;
+    private static boolean speedApplied = false;
     private static double attackBudget = 0;
     private static boolean preloaded = false;
     private static KeyMapping toggleKey;
@@ -40,6 +49,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static KeyMapping espKey;
     private static KeyMapping itemKey;
     private static KeyMapping gamemodeKey;
+    private static KeyMapping speedKey;
 
     @Override
     public void onInitializeClient() {
@@ -58,6 +68,8 @@ public class AuraTimeClient implements ClientModInitializer {
                 new KeyMapping("key.aura_time.items", KEY_I, category));
         gamemodeKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.gamemode", KEY_G, category));
+        speedKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.speed", KEY_V, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
     }
@@ -102,6 +114,14 @@ public class AuraTimeClient implements ClientModInitializer {
                     Component.literal("ESP: " + (espEnabled ? "ON" : "OFF")));
         }
 
+        while (speedKey.consumeClick()) {
+            speedEnabled = !speedEnabled;
+            player.sendSystemMessage(Component.literal(
+                    "Speed: " + (speedEnabled ? "ON (x" + AuraConfig.speedMultiplier + ")" : "OFF")));
+        }
+
+        applySpeed(player);
+
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
 
         // The game ticks 20 times per second, so build up "attack budget" each tick.
@@ -125,6 +145,25 @@ public class AuraTimeClient implements ClientModInitializer {
             }
             mc.gameMode.attack(player, target);
             attackBudget -= 1.0;
+        }
+    }
+
+    /** Scales walking speed (survival) and flying speed (creative). Re-applied every tick. */
+    private static void applySpeed(LocalPlayer player) {
+        AttributeInstance walk = player.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speedEnabled) {
+            double mult = AuraConfig.speedMultiplier;
+            if (walk != null) {
+                walk.setBaseValue(BASE_WALK_SPEED * mult);
+            }
+            player.getAbilities().setFlyingSpeed((float) (BASE_FLY_SPEED * mult));
+            speedApplied = true;
+        } else if (speedApplied) {
+            if (walk != null) {
+                walk.setBaseValue(BASE_WALK_SPEED);
+            }
+            player.getAbilities().setFlyingSpeed(BASE_FLY_SPEED);
+            speedApplied = false;
         }
     }
 }
