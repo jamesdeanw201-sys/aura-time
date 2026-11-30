@@ -268,4 +268,3 @@ public class ItemMenuScreen extends Screen {
             setter.accept(intValue());
         }
     }
-}
