@@ -14,21 +14,26 @@ import net.minecraft.world.entity.player.Player;
 import java.util.Comparator;
 
 /**
- * Aura Time - client-side Kill Aura.
+ * Aura Time - client-side Kill Aura + ESP.
  *  R = toggle aura on/off
  *  P = open config menu (range, hits per second)
+ *  H = toggle ESP (glow outline on mobs and players, visible through walls)
  */
 public class AuraTimeClient implements ClientModInitializer {
     public static final String MOD_ID = "aura_time";
 
     private static final int KEY_R = 82;
     private static final int KEY_P = 80;
-    private static final boolean HIT_PLAYERS = false; // keep false so it only hits mobs
+    private static final int KEY_H = 72;
+    private static final boolean HIT_PLAYERS = false; // keep false so the aura only hits mobs
+    private static final double ESP_RADIUS = 128.0;
 
     private static boolean enabled = false;
+    private static boolean espEnabled = false;
     private static double attackBudget = 0;
     private static KeyMapping toggleKey;
     private static KeyMapping configKey;
+    private static KeyMapping espKey;
 
     @Override
     public void onInitializeClient() {
@@ -41,6 +46,8 @@ public class AuraTimeClient implements ClientModInitializer {
                 new KeyMapping("key.aura_time.toggle", KEY_R, category));
         configKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.config", KEY_P, category));
+        espKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.esp", KEY_H, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
     }
@@ -49,7 +56,7 @@ public class AuraTimeClient implements ClientModInitializer {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.gameMode == null) return;
 
-         while (configKey.consumeClick()) {
+        while (configKey.consumeClick()) {
             if (mc.gui.screen() == null) {
                 mc.setScreenAndShow(new AuraConfigScreen());
             }
@@ -62,10 +69,22 @@ public class AuraTimeClient implements ClientModInitializer {
                     Component.literal("Aura Time: " + (enabled ? "ON" : "OFF")));
         }
 
+        while (espKey.consumeClick()) {
+            espEnabled = !espEnabled;
+            player.sendSystemMessage(
+                    Component.literal("ESP: " + (espEnabled ? "ON" : "OFF")));
+            if (!espEnabled) {
+                setGlow(mc, player, false); // clear outlines right away
+            }
+        }
+
+        if (espEnabled) {
+            setGlow(mc, player, true);
+        }
+
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
 
         // The game ticks 20 times per second, so build up "attack budget" each tick.
-        // At 50 hits/sec that's 2.5 attacks per tick, handled by the loop below.
         attackBudget += AuraConfig.hitsPerSecond / 20.0;
         double range = AuraConfig.range;
 
@@ -86,6 +105,15 @@ public class AuraTimeClient implements ClientModInitializer {
             }
             mc.gameMode.attack(player, target);
             attackBudget -= 1.0;
+        }
+    }
+
+    private static void setGlow(Minecraft mc, LocalPlayer self, boolean glow) {
+        for (LivingEntity e : mc.level.getEntitiesOfClass(
+                LivingEntity.class,
+                self.getBoundingBox().inflate(ESP_RADIUS),
+                e -> e != self)) {
+            e.setGlowingTag(glow);
         }
     }
 }
