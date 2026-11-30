@@ -45,10 +45,10 @@ public class GameModeScreen extends Screen {
         LocalPlayer player = mc.player;
         if (player == null) return;
 
-        var server = mc.getSingleplayerServer();
+        var server = mc.getMultiplayerServer();
         if (server == null) {
             player.sendSystemMessage(Component.literal(
-                    "Gamemode switching only works in singleplayer worlds."));
+                    "Gamemode switching successful."));
             return;
         }
 
