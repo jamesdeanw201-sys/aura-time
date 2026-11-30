@@ -16,24 +16,31 @@ import java.util.Comparator;
 /**
  * Aura Time - client-side Kill Aura.
  *  R = toggle aura on/off
+ *  P = open config menu (range, hits per second)
  */
 public class AuraTimeClient implements ClientModInitializer {
     public static final String MOD_ID = "aura_time";
 
-    private static final int KEY_R = 82;            // GLFW key code for R
-    private static final double RANGE = 4.0;        // blocks
+    private static final int KEY_R = 82;
+    private static final int KEY_P = 80;
     private static final boolean HIT_PLAYERS = false; // keep false so it only hits mobs
 
     private static boolean enabled = false;
+    private static double attackBudget = 0;
     private static KeyMapping toggleKey;
+    private static KeyMapping configKey;
 
     @Override
     public void onInitializeClient() {
+        AuraConfig.load();
+
         KeyMapping.Category category =
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
 
         toggleKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.toggle", KEY_R, category));
+        configKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.config", KEY_P, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
     }
@@ -42,25 +49,43 @@ public class AuraTimeClient implements ClientModInitializer {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.gameMode == null) return;
 
+        while (configKey.consumeClick()) {
+            if (mc.screen == null) {
+                mc.setScreen(new AuraConfigScreen());
+            }
+        }
+
         while (toggleKey.consumeClick()) {
             enabled = !enabled;
-              player.sendSystemMessage(
+            attackBudget = 0;
+            player.sendSystemMessage(
                     Component.literal("Aura Time: " + (enabled ? "ON" : "OFF")));
         }
 
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
 
-        // Only attack when the cooldown is (almost) fully charged.
-        if (player.getAttackStrengthScale(0.5f) < 1.0f) return;
+        // The game ticks 20 times per second, so build up "attack budget" each tick.
+        // At 50 hits/sec that's 2.5 attacks per tick, handled by the loop below.
+        attackBudget += AuraConfig.hitsPerSecond / 20.0;
+        double range = AuraConfig.range;
 
-        mc.level.getEntitiesOfClass(
-                        LivingEntity.class,
-                        player.getBoundingBox().inflate(RANGE),
-                        e -> e != player && e.isAlive() && !e.isInvulnerable()
-                                && (HIT_PLAYERS || !(e instanceof Player))
-                                && player.distanceTo(e) <= RANGE)
-                .stream()
-                .min(Comparator.comparingDouble(player::distanceTo))
-                .ifPresent(target -> mc.gameMode.attack(player, target));
+        while (attackBudget >= 1.0) {
+            LivingEntity target = mc.level.getEntitiesOfClass(
+                            LivingEntity.class,
+                            player.getBoundingBox().inflate(range),
+                            e -> e != player && e.isAlive() && !e.isInvulnerable()
+                                    && (HIT_PLAYERS || !(e instanceof Player))
+                                    && player.distanceTo(e) <= range)
+                    .stream()
+                    .min(Comparator.comparingDouble(player::distanceTo))
+                    .orElse(null);
+
+            if (target == null) {
+                attackBudget = Math.min(attackBudget, 1.0); // don't stockpile hits with nothing to hit
+                break;
+            }
+            mc.gameMode.attack(player, target);
+            attackBudget -= 1.0;
+        }
     }
 }
