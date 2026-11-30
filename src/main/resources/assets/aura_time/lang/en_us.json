@@ -9,5 +9,6 @@
   "key.aura_time.aim": "Toggle Auto Aim",
   "key.aura_time.health": "Toggle Health Boost",
   "key.aura_time.refill": "Refill Health and Hunger",
+  "key.aura_time.fullbright": "Toggle Fullbright",
   "key.category.aura_time.main": "Aura Time"
 }
