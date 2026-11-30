@@ -199,21 +199,24 @@ public class ItemMenuScreen extends Screen {
                 ServerPlayer sp = server.getPlayerList().getPlayer(id);
                 if (sp == null) return;
                 int left = qty;
+                int notAdded = 0;
                 while (left > 0) {
                     int n = Math.min(left, maxStack);
                     ItemStack stack = new ItemStack(item, n);
                     sp.getInventory().add(stack);
-                    if (!stack.isEmpty()) {
-                        sp.drop(stack, false); // inventory full: drop the rest
-                    }
+                    notAdded += stack.getCount(); // anything that didn't fit
                     left -= n;
+                }
+                if (notAdded > 0) {
+                    sp.sendSystemMessage(Component.literal(
+                            "Inventory full - could not add " + notAdded));
                 }
             });
             return;
         }
 
-        // Multiplayer: possible in survival
-        if (mc.gameMode != null && mc.gameMode.hasInfiniteItems()) {
+        // Multiplayer: add straight to the server-side inventory (works in any game mode).
+        if (mc.gameMode != null && player.hasInfiniteMaterials()) {
             int left = qty;
             for (int i = 0; i < 36 && left > 0; i++) {
                 if (!player.getInventory().getItem(i).isEmpty()) continue;
@@ -229,7 +232,7 @@ public class ItemMenuScreen extends Screen {
         }
 
         player.sendSystemMessage(Component.literal(
-                "Items menu: needs a multiplayer server."));
+                "Items menu: needs a singleplayer world, or creative mode on a server."));
     }
 
     @Override
