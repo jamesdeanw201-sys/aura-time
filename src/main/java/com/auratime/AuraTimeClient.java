@@ -10,6 +10,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -22,7 +24,7 @@ import java.util.UUID;
 
 /**
  * Aura Time - client-side Kill Aura, ESP, item menu, gamemode switcher, speed, mine speed,
- * auto aim, and health boost.
+ * auto aim, health boost, and fullbright.
  *  R = toggle aura on/off
  *  P = open config menu
  *  H = toggle ESP (glow outline on mobs and players, visible through walls)
@@ -33,6 +35,7 @@ import java.util.UUID;
  *  N = toggle auto aim (aims at mob heads)
  *  J = toggle health boost (extra hearts + regen, singleplayer)
  *  K = refill health and hunger (singleplayer)
+ *  U = toggle fullbright
  */
 public class AuraTimeClient implements ClientModInitializer {
     public static final String MOD_ID = "aura_time";
@@ -47,6 +50,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final int KEY_N = 78;
     private static final int KEY_J = 74;
     private static final int KEY_K = 75;
+    private static final int KEY_U = 85;
     private static final boolean HIT_PLAYERS = false; // keep false so the aura only hits mobs
 
     private static final double BASE_WALK_SPEED = 0.1;
@@ -71,6 +75,8 @@ public class AuraTimeClient implements ClientModInitializer {
     private static LocalPlayer healthLastPlayer = null;
     private static double healthBudget = 0;
     private static double foodBudget = 0;
+    private static boolean fullbrightEnabled = false;
+    private static boolean fullbrightApplied = false;
     private static final Random RANDOM = new Random();
     private static double attackBudget = 0;
     private static boolean preloaded = false;
@@ -84,6 +90,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static KeyMapping aimKey;
     private static KeyMapping healthKey;
     private static KeyMapping refillKey;
+    private static KeyMapping fullbrightKey;
 
     @Override
     public void onInitializeClient() {
@@ -112,6 +119,8 @@ public class AuraTimeClient implements ClientModInitializer {
                 new KeyMapping("key.aura_time.health", KEY_J, category));
         refillKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.refill", KEY_K, category));
+        fullbrightKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.fullbright", KEY_U, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
     }
@@ -187,10 +196,17 @@ public class AuraTimeClient implements ClientModInitializer {
             refill(mc, player);
         }
 
+        while (fullbrightKey.consumeClick()) {
+            fullbrightEnabled = !fullbrightEnabled;
+            player.sendSystemMessage(Component.literal(
+                    "Fullbright: " + (fullbrightEnabled ? "ON" : "OFF")));
+        }
+
         applySpeed(player);
         applyMineSpeed(mc, player);
         applyAim(mc, player);
         applyHealth(mc, player);
+        applyFullbright(player);
 
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
 
@@ -215,6 +231,23 @@ public class AuraTimeClient implements ClientModInitializer {
             }
             mc.gameMode.attack(player, target);
             attackBudget -= 1.0;
+        }
+    }
+
+    /**
+     * Fullbright: gives the client a night vision effect and keeps topping it up so it never
+     * starts to flicker. Removed again when toggled off.
+     */
+    private static void applyFullbright(LocalPlayer player) {
+        if (fullbrightEnabled) {
+            MobEffectInstance current = player.getEffect(MobEffects.NIGHT_VISION);
+            if (current == null || current.getDuration() < 600) {
+                player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 1200, 0, false, false));
+            }
+            fullbrightApplied = true;
+        } else if (fullbrightApplied) {
+            player.removeEffect(MobEffects.NIGHT_VISION);
+            fullbrightApplied = false;
         }
     }
 
