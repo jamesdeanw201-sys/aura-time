@@ -14,11 +14,12 @@ import net.minecraft.world.entity.player.Player;
 import java.util.Comparator;
 
 /**
- * Aura Time - client-side Kill Aura, ESP, and item menu.
+ * Aura Time - client-side Kill Aura, ESP, item menu, and gamemode switcher.
  *  R = toggle aura on/off
  *  P = open config menu (range, hits per second)
  *  H = toggle ESP (glow outline on mobs and players, visible through walls)
  *  I = open the "Items, weapons, and more" menu
+ *  G = open the gamemode switcher (singleplayer)
  */
 public class AuraTimeClient implements ClientModInitializer {
     public static final String MOD_ID = "aura_time";
@@ -27,6 +28,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final int KEY_P = 80;
     private static final int KEY_H = 72;
     private static final int KEY_I = 73;
+    private static final int KEY_G = 71;
     private static final boolean HIT_PLAYERS = false; // keep false so the aura only hits mobs
 
     private static boolean enabled = false;
@@ -37,6 +39,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static KeyMapping configKey;
     private static KeyMapping espKey;
     private static KeyMapping itemKey;
+    private static KeyMapping gamemodeKey;
 
     @Override
     public void onInitializeClient() {
@@ -53,6 +56,8 @@ public class AuraTimeClient implements ClientModInitializer {
                 new KeyMapping("key.aura_time.esp", KEY_H, category));
         itemKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.items", KEY_I, category));
+        gamemodeKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.gamemode", KEY_G, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
     }
@@ -75,6 +80,12 @@ public class AuraTimeClient implements ClientModInitializer {
         while (itemKey.consumeClick()) {
             if (mc.gui.screen() == null) {
                 mc.setScreenAndShow(new ItemMenuScreen());
+            }
+        }
+
+        while (gamemodeKey.consumeClick()) {
+            if (mc.gui.screen() == null) {
+                mc.setScreenAndShow(new GameModeScreen());
             }
         }
 
