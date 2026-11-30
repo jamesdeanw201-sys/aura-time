@@ -9,10 +9,11 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 public class AuraConfig {
-    public static int range = 4;            // 1 - 20 blocks
+    public static int range = 4;            // 1 - 100 blocks
     public static int hitsPerSecond = 10;   // 1 - 50
     public static int speedMultiplier = 2;  // 1 - 20 (x normal speed)
     public static int mineSpeed = 100;      // 1 - 500 (x normal mining speed)
+    public static int aimAccuracy = 80;     // 1 - 100 (%)
 
     private static Path file() {
         return FabricLoader.getInstance().getConfigDir().resolve("aura_time.properties");
@@ -30,6 +31,7 @@ public class AuraConfig {
             hitsPerSecond = clamp(Integer.parseInt(p.getProperty("hitsPerSecond", "10")), 1, 50);
             speedMultiplier = clamp(Integer.parseInt(p.getProperty("speedMultiplier", "2")), 1, 20);
             mineSpeed = clamp(Integer.parseInt(p.getProperty("mineSpeed", "100")), 1, 500);
+            aimAccuracy = clamp(Integer.parseInt(p.getProperty("aimAccuracy", "80")), 1, 100);
         } catch (Exception ignored) {
         }
     }
@@ -41,6 +43,7 @@ public class AuraConfig {
             p.setProperty("hitsPerSecond", Integer.toString(hitsPerSecond));
             p.setProperty("speedMultiplier", Integer.toString(speedMultiplier));
             p.setProperty("mineSpeed", Integer.toString(mineSpeed));
+            p.setProperty("aimAccuracy", Integer.toString(aimAccuracy));
             try (OutputStream out = Files.newOutputStream(file())) {
                 p.store(out, "Aura Time config");
             }
