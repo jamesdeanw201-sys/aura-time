@@ -44,8 +44,8 @@ public class AuraTimeClient implements ClientModInitializer {
 
         while (toggleKey.consumeClick()) {
             enabled = !enabled;
-            mc.gui.setOverlayMessage(
-                    Component.literal("Aura Time: " + (enabled ? "ON" : "OFF")), false);
+              player.sendSystemMessage(
+                    Component.literal("Aura Time: " + (enabled ? "ON" : "OFF")));
         }
 
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
