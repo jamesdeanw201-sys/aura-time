@@ -64,7 +64,7 @@ public class GameModeScreen extends Screen {
 
     private GameType getGameTypeFromName(String name) {
         return switch (name) {
-            v -> GameType.CREATIVE;
+            case "creative" -> GameType.CREATIVE;
             case "adventure" -> GameType.ADVENTURE;
             case "spectator" -> GameType.SPECTATOR;
             default -> GameType.SURVIVAL;
