@@ -21,7 +21,8 @@ import java.util.Random;
 import java.util.UUID;
 
 /**
- * Aura Time - client-side Kill Aura, ESP, item menu, gamemode switcher, speed, mine speed, auto aim.
+ * Aura Time - client-side Kill Aura, ESP, item menu, gamemode switcher, speed, mine speed,
+ * auto aim, and health boost.
  *  R = toggle aura on/off
  *  P = open config menu
  *  H = toggle ESP (glow outline on mobs and players, visible through walls)
@@ -30,6 +31,8 @@ import java.util.UUID;
  *  V = toggle speed
  *  B = toggle mine speed
  *  N = toggle auto aim (aims at mob heads)
+ *  J = toggle health boost (extra hearts + regen, singleplayer)
+ *  K = refill health and hunger (singleplayer)
  */
 public class AuraTimeClient implements ClientModInitializer {
     public static final String MOD_ID = "aura_time";
@@ -42,11 +45,14 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final int KEY_V = 86;
     private static final int KEY_B = 66;
     private static final int KEY_N = 78;
+    private static final int KEY_J = 74;
+    private static final int KEY_K = 75;
     private static final boolean HIT_PLAYERS = false; // keep false so the aura only hits mobs
 
     private static final double BASE_WALK_SPEED = 0.1;
     private static final float BASE_FLY_SPEED = 0.05f;
     private static final double AIM_RANGE = 24.0;
+    private static final double BASE_MAX_HEALTH = 20.0;
 
     private static boolean enabled = false;
     public static boolean espEnabled = false;
@@ -60,6 +66,11 @@ public class AuraTimeClient implements ClientModInitializer {
     private static float aimYawError = 0f;
     private static float aimPitchError = 0f;
     private static int aimErrorAge = 0;
+    private static boolean healthEnabled = false;
+    private static double healthApplied = -1;
+    private static LocalPlayer healthLastPlayer = null;
+    private static double healthBudget = 0;
+    private static double foodBudget = 0;
     private static final Random RANDOM = new Random();
     private static double attackBudget = 0;
     private static boolean preloaded = false;
@@ -71,6 +82,8 @@ public class AuraTimeClient implements ClientModInitializer {
     private static KeyMapping speedKey;
     private static KeyMapping mineKey;
     private static KeyMapping aimKey;
+    private static KeyMapping healthKey;
+    private static KeyMapping refillKey;
 
     @Override
     public void onInitializeClient() {
@@ -95,6 +108,10 @@ public class AuraTimeClient implements ClientModInitializer {
                 new KeyMapping("key.aura_time.mine", KEY_B, category));
         aimKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.aim", KEY_N, category));
+        healthKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.health", KEY_J, category));
+        refillKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.refill", KEY_K, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
     }
@@ -158,9 +175,22 @@ public class AuraTimeClient implements ClientModInitializer {
                     "Auto aim: " + (aimEnabled ? "ON (" + AuraConfig.aimAccuracy + "%)" : "OFF")));
         }
 
+        while (healthKey.consumeClick()) {
+            healthEnabled = !healthEnabled;
+            healthBudget = 0;
+            foodBudget = 0;
+            player.sendSystemMessage(Component.literal("Health boost: " + (healthEnabled
+                    ? "ON (" + (10 + AuraConfig.extraHearts) + " hearts)" : "OFF")));
+        }
+
+        while (refillKey.consumeClick()) {
+            refill(mc, player);
+        }
+
         applySpeed(player);
         applyMineSpeed(mc, player);
         applyAim(mc, player);
+        applyHealth(mc, player);
 
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
 
@@ -186,6 +216,90 @@ public class AuraTimeClient implements ClientModInitializer {
             mc.gameMode.attack(player, target);
             attackBudget -= 1.0;
         }
+    }
+
+    /**
+     * Health boost: sets max health (extra hearts) and applies heart / food regeneration.
+     * Runs on the built-in server (singleplayer only). Resets max health to normal when you
+     * join a world with it off, in case a previous session saved a boosted value.
+     */
+    private static void applyHealth(Minecraft mc, LocalPlayer player) {
+        if (player != healthLastPlayer) {
+            healthLastPlayer = player;
+            healthApplied = -1; // force a re-apply for the new world
+            healthBudget = 0;
+            foodBudget = 0;
+        }
+
+        var server = mc.getSingleplayerServer();
+        if (server == null) return;
+
+        final double targetMax = healthEnabled
+                ? BASE_MAX_HEALTH + 2.0 * AuraConfig.extraHearts
+                : BASE_MAX_HEALTH;
+        final boolean maxChanged = targetMax != healthApplied;
+        healthApplied = targetMax;
+
+        float healAmount = 0f;
+        int foodAdd = 0;
+        if (healthEnabled && player.isAlive()) {
+            healthBudget += AuraConfig.healthRegen / 20.0;
+            foodBudget += AuraConfig.foodRegen / 20.0;
+            if (healthBudget >= 0.5) {
+                healAmount = (float) healthBudget;
+                healthBudget = 0;
+            }
+            foodAdd = (int) foodBudget;
+            foodBudget -= foodAdd;
+        }
+
+        if (!maxChanged && healAmount <= 0f && foodAdd <= 0) return;
+
+        final float heal = healAmount;
+        final int food = foodAdd;
+        final UUID id = player.getUUID();
+        server.execute(() -> {
+            ServerPlayer sp = server.getPlayerList().getPlayer(id);
+            if (sp == null) return;
+
+            if (maxChanged) {
+                AttributeInstance a = sp.getAttribute(Attributes.MAX_HEALTH);
+                if (a != null) {
+                    a.setBaseValue(targetMax);
+                }
+                if (sp.getHealth() > sp.getMaxHealth()) {
+                    sp.setHealth(sp.getMaxHealth());
+                }
+            }
+            if (heal > 0f && sp.isAlive() && sp.getHealth() < sp.getMaxHealth()) {
+                sp.heal(heal);
+            }
+            if (food > 0) {
+                var fd = sp.getFoodData();
+                fd.setFoodLevel(Math.min(20, fd.getFoodLevel() + food));
+            }
+        });
+    }
+
+    /** Fills health to the current maximum and hunger to the "Refill food to" amount. */
+    private static void refill(Minecraft mc, LocalPlayer player) {
+        var server = mc.getSingleplayerServer();
+        if (server == null) {
+            player.sendSystemMessage(Component.literal(
+                    "Refill only works in singleplayer worlds."));
+            return;
+        }
+        final UUID id = player.getUUID();
+        final int level = AuraConfig.refillFood;
+        server.execute(() -> {
+            ServerPlayer sp = server.getPlayerList().getPlayer(id);
+            if (sp == null || !sp.isAlive()) return;
+            sp.setHealth(sp.getMaxHealth());
+            var fd = sp.getFoodData();
+            fd.setFoodLevel(level);
+            fd.setSaturation((float) level);
+        });
+        player.sendSystemMessage(Component.literal("Health and hunger refilled."));
     }
 
     /** Turns the player's view toward the head of the mob closest to the crosshair. */
