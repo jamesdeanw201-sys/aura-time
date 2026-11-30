@@ -14,10 +14,11 @@ import net.minecraft.world.entity.player.Player;
 import java.util.Comparator;
 
 /**
- * Aura Time - client-side Kill Aura + ESP.
+ * Aura Time - client-side Kill Aura, ESP, and item menu.
  *  R = toggle aura on/off
  *  P = open config menu (range, hits per second)
  *  H = toggle ESP (glow outline on mobs and players, visible through walls)
+ *  I = open the "Items, weapons, and more" menu
  */
 public class AuraTimeClient implements ClientModInitializer {
     public static final String MOD_ID = "aura_time";
@@ -25,17 +26,17 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final int KEY_R = 82;
     private static final int KEY_P = 80;
     private static final int KEY_H = 72;
-      private static final int KEY_I = 73;
+    private static final int KEY_I = 73;
     private static final boolean HIT_PLAYERS = false; // keep false so the aura only hits mobs
 
     private static boolean enabled = false;
     public static boolean espEnabled = false;
     private static double attackBudget = 0;
-       private static boolean preloaded = false;
+    private static boolean preloaded = false;
     private static KeyMapping toggleKey;
     private static KeyMapping configKey;
     private static KeyMapping espKey;
-     private static KeyMapping itemKey;
+    private static KeyMapping itemKey;
 
     @Override
     public void onInitializeClient() {
@@ -50,7 +51,7 @@ public class AuraTimeClient implements ClientModInitializer {
                 new KeyMapping("key.aura_time.config", KEY_P, category));
         espKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.esp", KEY_H, category));
-          itemKey = KeyMappingHelper.registerKeyMapping(
+        itemKey = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.aura_time.items", KEY_I, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
@@ -59,7 +60,8 @@ public class AuraTimeClient implements ClientModInitializer {
     private void onTick(Minecraft mc) {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.gameMode == null) return;
-              if (!preloaded) {
+
+        if (!preloaded) {
             preloaded = true;
             ItemMenuScreen.preload();
         }
@@ -67,6 +69,12 @@ public class AuraTimeClient implements ClientModInitializer {
         while (configKey.consumeClick()) {
             if (mc.gui.screen() == null) {
                 mc.setScreenAndShow(new AuraConfigScreen());
+            }
+        }
+
+        while (itemKey.consumeClick()) {
+            if (mc.gui.screen() == null) {
+                mc.setScreenAndShow(new ItemMenuScreen());
             }
         }
 
@@ -81,11 +89,6 @@ public class AuraTimeClient implements ClientModInitializer {
             espEnabled = !espEnabled;
             player.sendSystemMessage(
                     Component.literal("ESP: " + (espEnabled ? "ON" : "OFF")));
-                  while (itemKey.consumeClick()) {
-            if (mc.gui.screen() == null) {
-                mc.setScreenAndShow(new ItemMenuScreen());
-            }
-        }
         }
 
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
