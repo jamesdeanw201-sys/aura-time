@@ -1,6 +1,5 @@
 package com.auratime;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -9,21 +8,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.Comparator;
 
 /**
  * Aura Time - client-side Kill Aura.
- *  R       = toggle aura on/off
- *  (edit RANGE / HIT_PLAYERS below to tune)
+ *  R = toggle aura on/off
  */
 public class AuraTimeClient implements ClientModInitializer {
     public static final String MOD_ID = "aura_time";
 
+    private static final int KEY_R = 82;            // GLFW key code for R
     private static final double RANGE = 4.0;        // blocks
     private static final boolean HIT_PLAYERS = false; // keep false so it only hits mobs
 
@@ -35,11 +32,8 @@ public class AuraTimeClient implements ClientModInitializer {
         KeyMapping.Category category =
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
 
-        toggleKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.aura_time.toggle",
-                InputConstants.Type.KEYSYM,
-                GLFW.GLFW_KEY_R,
-                category));
+        toggleKey = KeyMappingHelper.registerKeyMapping(
+                new KeyMapping("key.aura_time.toggle", KEY_R, category));
 
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
     }
@@ -50,13 +44,13 @@ public class AuraTimeClient implements ClientModInitializer {
 
         while (toggleKey.consumeClick()) {
             enabled = !enabled;
-            player.displayClientMessage(
-                    Component.literal("Aura Time: " + (enabled ? "ON" : "OFF")), true);
+            mc.gui.setOverlayMessage(
+                    Component.literal("Aura Time: " + (enabled ? "ON" : "OFF")), false);
         }
 
         if (!enabled || !player.isAlive() || player.isSpectator()) return;
 
-        // Only swing when the attack cooldown is (almost) fully charged.
+        // Only attack when the cooldown is (almost) fully charged.
         if (player.getAttackStrengthScale(0.5f) < 1.0f) return;
 
         mc.level.getEntitiesOfClass(
@@ -67,9 +61,6 @@ public class AuraTimeClient implements ClientModInitializer {
                                 && player.distanceTo(e) <= RANGE)
                 .stream()
                 .min(Comparator.comparingDouble(player::distanceTo))
-                .ifPresent(target -> {
-                    mc.gameMode.attack(player, target);
-                    player.swing(InteractionHand.MAIN_HAND);
-                });
+                .ifPresent(target -> mc.gameMode.attack(player, target));
     }
 }
