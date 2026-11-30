@@ -215,7 +215,8 @@ public class ItemMenuScreen extends Screen {
             return;
         }
 
-        // Multiplayer: add straight to the server-side inventory (works in any game mode).
+        // Multiplayer: only possible in creative mode, via the creative inventory packet.
+        if (mc.gameMode != null && player.hasInfiniteMaterials()) {
             int left = qty;
             for (int i = 0; i < 36 && left > 0; i++) {
                 if (!player.getInventory().getItem(i).isEmpty()) continue;
@@ -230,6 +231,8 @@ public class ItemMenuScreen extends Screen {
             return;
         }
 
+        player.sendSystemMessage(Component.literal(
+                "Items menu: needs a singleplayer world, or creative mode on a server."));
     }
 
     @Override
