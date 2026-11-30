@@ -49,9 +49,9 @@ public class AuraTimeClient implements ClientModInitializer {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.gameMode == null) return;
 
-        while (configKey.consumeClick()) {
-            if (mc.screen == null) {
-                mc.setScreen(new AuraConfigScreen());
+         while (configKey.consumeClick()) {
+            if (mc.gui.screen() == null) {
+                mc.setScreenAndShow(new AuraConfigScreen());
             }
         }
 
