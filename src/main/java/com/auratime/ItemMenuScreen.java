@@ -35,19 +35,23 @@ public class ItemMenuScreen extends Screen {
     private Entry selected = null;
     private int quantity = 1;
 
+    /** Builds the item list once. Called when you join a world so the menu opens instantly. */
+    public static synchronized void preload() {
+        if (ALL != null) return;
+        List<Entry> list = new ArrayList<>();
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (item == Items.AIR) continue;
+            String name = item.getDefaultInstance().getHoverName().getString();
+            String id = BuiltInRegistries.ITEM.getKey(item).toString();
+            list.add(new Entry(item, name, id));
+        }
+        list.sort(Comparator.comparing(e -> e.name().toLowerCase()));
+        ALL = list;
+    }
+
     public ItemMenuScreen() {
         super(Component.literal("Items, weapons, and more"));
-        if (ALL == null) {
-            List<Entry> list = new ArrayList<>();
-            for (Item item : BuiltInRegistries.ITEM) {
-                if (item == Items.AIR) continue;
-                String name = item.getDefaultInstance().getHoverName().getString();
-                String id = BuiltInRegistries.ITEM.getKey(item).toString();
-                list.add(new Entry(item, name, id));
-            }
-            list.sort(Comparator.comparing(e -> e.name().toLowerCase()));
-            ALL = list;
-        }
+        preload();
     }
 
     @Override
