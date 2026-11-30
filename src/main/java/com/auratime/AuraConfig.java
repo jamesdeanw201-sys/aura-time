@@ -9,8 +9,9 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 public class AuraConfig {
-    public static int range = 4;          // 1 - 20 blocks
-    public static int hitsPerSecond = 10; // 1 - 50
+    public static int range = 4;            // 1 - 20 blocks
+    public static int hitsPerSecond = 10;   // 1 - 50
+    public static int speedMultiplier = 2;  // 1 - 20 (x normal speed)
 
     private static Path file() {
         return FabricLoader.getInstance().getConfigDir().resolve("aura_time.properties");
@@ -26,6 +27,7 @@ public class AuraConfig {
             }
             range = clamp(Integer.parseInt(p.getProperty("range", "4")), 1, 20);
             hitsPerSecond = clamp(Integer.parseInt(p.getProperty("hitsPerSecond", "10")), 1, 50);
+            speedMultiplier = clamp(Integer.parseInt(p.getProperty("speedMultiplier", "2")), 1, 20);
         } catch (Exception ignored) {
         }
     }
@@ -35,6 +37,7 @@ public class AuraConfig {
             Properties p = new Properties();
             p.setProperty("range", Integer.toString(range));
             p.setProperty("hitsPerSecond", Integer.toString(hitsPerSecond));
+            p.setProperty("speedMultiplier", Integer.toString(speedMultiplier));
             try (OutputStream out = Files.newOutputStream(file())) {
                 p.store(out, "Aura Time config");
             }
