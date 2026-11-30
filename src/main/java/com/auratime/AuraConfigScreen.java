@@ -15,27 +15,37 @@ public class AuraConfigScreen extends Screen {
 
     @Override
     protected void init() {
-        int w = 200;
-        int x = this.width / 2 - w / 2;
-        int y = this.height / 2 - 90;
+        int cw = 150;
+        int gap = 10;
+        int xl = this.width / 2 - cw - gap / 2;
+        int xr = this.width / 2 + gap / 2;
+        int y = this.height / 2 - 80;
+        int step = 26;
 
-        this.addRenderableWidget(new IntSlider(x, y, w, 20,
-                "Range (blocks)", 1, 20, AuraConfig.range, v -> AuraConfig.range = v));
-
-        this.addRenderableWidget(new IntSlider(x, y + 30, w, 20,
-                "Hits per second", 1, 50, AuraConfig.hitsPerSecond, v -> AuraConfig.hitsPerSecond = v));
-
-        this.addRenderableWidget(new IntSlider(x, y + 60, w, 20,
+        // Left column
+        this.addRenderableWidget(new IntSlider(xl, y, cw, 20,
+                "Range", 1, 20, AuraConfig.range, v -> AuraConfig.range = v));
+        this.addRenderableWidget(new IntSlider(xl, y + step, cw, 20,
+                "Hits/sec", 1, 50, AuraConfig.hitsPerSecond, v -> AuraConfig.hitsPerSecond = v));
+        this.addRenderableWidget(new IntSlider(xl, y + step * 2, cw, 20,
                 "Speed (x)", 1, 20, AuraConfig.speedMultiplier, v -> AuraConfig.speedMultiplier = v));
-
-        this.addRenderableWidget(new IntSlider(x, y + 90, w, 20,
+        this.addRenderableWidget(new IntSlider(xl, y + step * 3, cw, 20,
                 "Mine speed (x)", 1, 500, AuraConfig.mineSpeed, v -> AuraConfig.mineSpeed = v));
-
-        this.addRenderableWidget(new IntSlider(x, y + 120, w, 20,
+        this.addRenderableWidget(new IntSlider(xl, y + step * 4, cw, 20,
                 "Aim accuracy (%)", 1, 100, AuraConfig.aimAccuracy, v -> AuraConfig.aimAccuracy = v));
 
+        // Right column
+        this.addRenderableWidget(new IntSlider(xr, y, cw, 20,
+                "Extra hearts", 0, 90, AuraConfig.extraHearts, v -> AuraConfig.extraHearts = v));
+        this.addRenderableWidget(new IntSlider(xr, y + step, cw, 20,
+                "Heart regen (HP/s)", 0, 20, AuraConfig.healthRegen, v -> AuraConfig.healthRegen = v));
+        this.addRenderableWidget(new IntSlider(xr, y + step * 2, cw, 20,
+                "Food regen (/s)", 0, 20, AuraConfig.foodRegen, v -> AuraConfig.foodRegen = v));
+        this.addRenderableWidget(new IntSlider(xr, y + step * 3, cw, 20,
+                "Refill food to", 1, 20, AuraConfig.refillFood, v -> AuraConfig.refillFood = v));
+
         this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> this.onClose())
-                .bounds(x, y + 160, w, 20)
+                .bounds(xl, y + step * 5 + 6, cw * 2 + gap, 20)
                 .build());
     }
 
