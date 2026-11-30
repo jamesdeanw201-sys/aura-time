@@ -6,14 +6,18 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.StringWidget;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.IntConsumer;
 
 public class ItemMenuScreen extends Screen {
@@ -180,8 +184,52 @@ public class ItemMenuScreen extends Screen {
     private void give() {
         if (selected == null) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null) return;
-        mc.player.connection.sendCommand("give @s " + selected.id() + " " + quantity);
+        LocalPlayer player = mc.player;
+        if (player == null) return;
+
+        final Item item = selected.item();
+        final int qty = quantity;
+        final int maxStack = Math.max(1, item.getDefaultMaxStackSize());
+
+        // Singleplayer: add straight to the server-side inventory (works in any game mode).
+        var server = mc.getSingleplayerServer();
+        if (server != null) {
+            final UUID id = player.getUUID();
+            server.execute(() -> {
+                ServerPlayer sp = server.getPlayerList().getPlayer(id);
+                if (sp == null) return;
+                int left = qty;
+                while (left > 0) {
+                    int n = Math.min(left, maxStack);
+                    ItemStack stack = new ItemStack(item, n);
+                    sp.getInventory().add(stack);
+                    if (!stack.isEmpty()) {
+                        sp.drop(stack, false); // inventory full: drop the rest
+                    }
+                    left -= n;
+                }
+            });
+            return;
+        }
+
+        // Multiplayer: possible in survival
+        if (mc.gameMode != null && mc.gameMode.hasInfiniteItems()) {
+            int left = qty;
+            for (int i = 0; i < 36 && left > 0; i++) {
+                if (!player.getInventory().getItem(i).isEmpty()) continue;
+                int n = Math.min(left, maxStack);
+                int menuSlot = (i < 9) ? 36 + i : i; // hotbar is menu slots 36-44
+                mc.gameMode.handleCreativeModeItemAdd(new ItemStack(item, n), menuSlot);
+                left -= n;
+            }
+            if (left > 0) {
+                player.sendSystemMessage(Component.literal("Inventory full - could not add " + left));
+            }
+            return;
+        }
+
+        player.sendSystemMessage(Component.literal(
+                "Items menu: needs a multiplayer server."));
     }
 
     @Override
