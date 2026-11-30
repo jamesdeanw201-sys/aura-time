@@ -31,6 +31,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static boolean enabled = false;
     public static boolean espEnabled = false;
     private static double attackBudget = 0;
+       private static boolean preloaded = false;
     private static KeyMapping toggleKey;
     private static KeyMapping configKey;
     private static KeyMapping espKey;
@@ -58,6 +59,10 @@ public class AuraTimeClient implements ClientModInitializer {
     private void onTick(Minecraft mc) {
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.gameMode == null) return;
+              if (!preloaded) {
+            preloaded = true;
+            ItemMenuScreen.preload();
+        }
 
         while (configKey.consumeClick()) {
             if (mc.gui.screen() == null) {
