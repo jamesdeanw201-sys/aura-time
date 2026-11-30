@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "aura_time",
+  "version": "${version}",
+  "name": "Aura Time",
+  "description": "Adds a toggleable Kill Aura that automatically attacks nearby mobs.",
+  "authors": ["You"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.auratime.AuraTimeClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
