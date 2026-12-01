@@ -43,6 +43,8 @@ public class AuraConfigScreen extends Screen {
                 "Food regen (/s)", 0, 20, AuraConfig.foodRegen, v -> AuraConfig.foodRegen = v));
         this.addRenderableWidget(new IntSlider(xr, y + step * 3, cw, 20,
                 "Refill food to", 1, 20, AuraConfig.refillFood, v -> AuraConfig.refillFood = v));
+        this.addRenderableWidget(new IntSlider(xr, y + step * 4, cw, 20,
+                "Zoom (x)", 1, 500, AuraConfig.zoom, v -> AuraConfig.zoom = v));
 
         this.addRenderableWidget(Button.builder(Component.literal("Done"), b -> this.onClose())
                 .bounds(xl, y + step * 5 + 6, cw * 2 + gap, 20)
