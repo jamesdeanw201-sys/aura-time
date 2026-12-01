@@ -10,12 +10,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Comparator;
@@ -24,7 +26,7 @@ import java.util.UUID;
 
 /**
  * Aura Time - client-side Kill Aura, ESP, item menu, gamemode switcher, speed, mine speed,
- * auto aim, health boost, and fullbright.
+ * auto aim (with auto bow), health boost, and fullbright.
  *  R = toggle aura on/off
  *  P = open config menu
  *  H = toggle ESP (glow outline on mobs and players, visible through walls)
@@ -32,7 +34,7 @@ import java.util.UUID;
  *  G = open the gamemode switcher (singleplayer)
  *  V = toggle speed
  *  B = toggle mine speed
- *  N = toggle auto aim (aims at mob heads)
+ *  N = toggle auto aim (aims at mob heads; with a bow in hand it also draws and shoots)
  *  J = toggle health boost (extra hearts + regen, singleplayer)
  *  K = refill health and hunger (singleplayer)
  *  U = toggle fullbright
@@ -56,6 +58,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static final double BASE_WALK_SPEED = 0.1;
     private static final float BASE_FLY_SPEED = 0.05f;
     private static final double AIM_RANGE = 24.0;
+    private static final double BOW_RANGE = 64.0;
     private static final double BASE_MAX_HEALTH = 20.0;
 
     private static boolean enabled = false;
@@ -70,6 +73,7 @@ public class AuraTimeClient implements ClientModInitializer {
     private static float aimYawError = 0f;
     private static float aimPitchError = 0f;
     private static int aimErrorAge = 0;
+    private static boolean bowDrawing = false;
     private static boolean healthEnabled = false;
     private static double healthApplied = -1;
     private static LocalPlayer healthLastPlayer = null;
@@ -127,7 +131,10 @@ public class AuraTimeClient implements ClientModInitializer {
 
     private void onTick(Minecraft mc) {
         LocalPlayer player = mc.player;
-        if (player == null || mc.level == null || mc.gameMode == null) return;
+        if (player == null || mc.level == null || mc.gameMode == null) {
+            bowDrawing = false;
+            return;
+        }
 
         if (!preloaded) {
             preloaded = true;
@@ -335,12 +342,20 @@ public class AuraTimeClient implements ClientModInitializer {
         player.sendSystemMessage(Component.literal("Health and hunger refilled."));
     }
 
-    /** Turns the player's view toward the head of the mob closest to the crosshair. */
+    /**
+     * Turns the player's view toward the head of the mob closest to the crosshair.
+     * With a bow in the main hand it also compensates for arrow drop, leads moving targets,
+     * draws the bow, and releases at full power once aimed.
+     */
     private static void applyAim(Minecraft mc, LocalPlayer player) {
         if (!aimEnabled || !player.isAlive() || player.isSpectator() || mc.gui.screen() != null) {
             aimTarget = null;
+            stopBow(mc);
             return;
         }
+
+        boolean bow = player.getMainHandItem().is(Items.BOW);
+        double reach = bow ? BOW_RANGE : AIM_RANGE;
 
         Vec3 eye = player.getEyePosition();
         LivingEntity best = null;
@@ -348,9 +363,9 @@ public class AuraTimeClient implements ClientModInitializer {
 
         for (LivingEntity e : mc.level.getEntitiesOfClass(
                 LivingEntity.class,
-                player.getBoundingBox().inflate(AIM_RANGE),
+                player.getBoundingBox().inflate(reach),
                 e -> e != player && e.isAlive() && !(e instanceof Player))) {
-            if (player.distanceTo(e) > AIM_RANGE) continue;
+            if (player.distanceTo(e) > reach) continue;
             float[] ang = anglesTo(eye, e.getEyePosition()); // eye position = head height
             double diff = Math.abs(Mth.wrapDegrees(ang[0] - player.getYRot()))
                     + Math.abs(ang[1] - player.getXRot());
@@ -362,7 +377,21 @@ public class AuraTimeClient implements ClientModInitializer {
 
         if (best == null) {
             aimTarget = null;
+            stopBow(mc);
             return;
+        }
+
+        float[] ang;
+        if (bow) {
+            ang = bowAngles(eye, best);
+            if (ang == null) { // out of range for an arrow
+                aimTarget = null;
+                stopBow(mc);
+                return;
+            }
+        } else {
+            ang = anglesTo(eye, best.getEyePosition());
+            stopBow(mc);
         }
 
         double acc = AuraConfig.aimAccuracy / 100.0;
@@ -377,17 +406,123 @@ public class AuraTimeClient implements ClientModInitializer {
             aimPitchError = (float) ((RANDOM.nextDouble() * 2 - 1) * maxErr);
         }
 
-        float[] ang = anglesTo(eye, best.getEyePosition());
+        float curYaw = player.getYRot();
+        float curPitch = player.getXRot();
+
         float targetYaw = ang[0] + aimYawError;
         float targetPitch = Mth.clamp(ang[1] + aimPitchError, -90f, 90f);
 
         // Higher accuracy turns faster; 100% snaps straight onto the head.
         float step = (float) (0.15 + 0.85 * acc);
-        float newYaw = player.getYRot() + Mth.wrapDegrees(targetYaw - player.getYRot()) * step;
-        float newPitch = player.getXRot() + (targetPitch - player.getXRot()) * step;
+        float newYaw = curYaw + Mth.wrapDegrees(targetYaw - curYaw) * step;
+        float newPitch = curPitch + (targetPitch - curPitch) * step;
 
         player.setYRot(newYaw);
         player.setXRot(Mth.clamp(newPitch, -90f, 90f));
+
+        if (bow) {
+            double tolerance = (1.0 - acc) * 10.0 + 2.0;
+            boolean aimed = Math.abs(Mth.wrapDegrees(ang[0] - curYaw)) <= tolerance
+                    && Math.abs(ang[1] - curPitch) <= tolerance;
+            shootBow(mc, player, aimed);
+        }
+    }
+
+    /** Draws the bow, then releases at full power once the view is on target. Repeats forever. */
+    private static void shootBow(Minecraft mc, LocalPlayer player, boolean aimed) {
+        if (!player.isUsingItem()) {
+            mc.gameMode.useItem(player, InteractionHand.MAIN_HAND); // start drawing
+            if (player.isUsingItem()) {
+                bowDrawing = true;
+                mc.options.keyUse.setDown(true); // stops the game from releasing right away
+            }
+        } else if (bowDrawing) {
+            mc.options.keyUse.setDown(true);
+            if (player.getTicksUsingItem() >= 20 && aimed) {
+                mc.options.keyUse.setDown(false);
+                mc.gameMode.releaseUsingItem(player); // fire
+                bowDrawing = false;
+            }
+        }
+    }
+
+    /** Lets go of the use key if this mod was the one holding it. */
+    private static void stopBow(Minecraft mc) {
+        if (bowDrawing) {
+            mc.options.keyUse.setDown(false);
+            bowDrawing = false;
+        }
+    }
+
+    /**
+     * Works out the {yaw, pitch} needed for a full-power arrow to hit the target's head,
+     * accounting for arrow gravity and drag, and for the target's horizontal movement.
+     * Returns null if the target is out of range.
+     */
+    private static float[] bowAngles(Vec3 eye, LivingEntity target) {
+        Vec3 head = target.getEyePosition();
+        Vec3 vel = target.getDeltaMovement();
+        Vec3 point = head;
+        double[] shot = null;
+
+        for (int i = 0; i < 3; i++) {
+            double dx = point.x - eye.x;
+            double dz = point.z - eye.z;
+            double dy = point.y - eye.y + 0.1; // arrows leave slightly below eye level
+            shot = solveShot(Math.sqrt(dx * dx + dz * dz), dy);
+            if (shot == null) return null;
+            double t = shot[1];
+            point = new Vec3(head.x + vel.x * t, head.y, head.z + vel.z * t);
+        }
+
+        float yaw = anglesTo(eye, point)[0];
+        float pitch = (float) -shot[0]; // game pitch is negative when looking up
+        return new float[]{yaw, pitch};
+    }
+
+    /**
+     * Simulates a full-power arrow (3 blocks/tick, gravity 0.05, drag 0.99) and finds the lowest
+     * launch angle that reaches the given horizontal distance at the given height.
+     * Returns {angle in degrees (up is positive), flight time in ticks} or null.
+     */
+    private static double[] solveShot(double flat, double dy) {
+        double prevErr = Double.NaN;
+        for (double a = -60.0; a <= 60.0; a += 0.25) {
+            double rad = Math.toRadians(a);
+            double vx = Math.cos(rad) * 3.0;
+            double vy = Math.sin(rad) * 3.0;
+            double x = 0, y = 0;
+            boolean reached = false;
+            double yAt = 0, tAt = 0;
+
+            for (int t = 1; t <= 300; t++) {
+                double nx = x + vx;
+                double ny = y + vy;
+                if (nx >= flat) {
+                    double f = (flat - x) / (nx - x);
+                    yAt = y + (ny - y) * f;
+                    tAt = (t - 1) + f;
+                    reached = true;
+                    break;
+                }
+                x = nx;
+                y = ny;
+                vx *= 0.99;
+                vy *= 0.99;
+                vy -= 0.05;
+                if (vx < 0.01) break;
+            }
+            if (!reached) continue;
+
+            double err = yAt - dy;
+            if (Double.isNaN(prevErr)) {
+                if (err >= 0) return new double[]{a, tAt};
+            } else if (prevErr < 0 && err >= 0) {
+                return new double[]{a, tAt};
+            }
+            prevErr = err;
+        }
+        return null;
     }
 
     /** Returns {yaw, pitch} in degrees that look from one point to another. */
