@@ -7,9 +7,12 @@
   "authors": ["You"],
   "license": "MIT",
   "environment": "client",
-    "mixins": ["aura_time.mixins.json"],
+  "mixins": ["aura_time.mixins.json"],
   "entrypoints": {
-    "client": ["com.auratime.AuraTimeClient"]
+    "client": [
+      "com.auratime.AuraTimeClient",
+      "com.auratime.ZoomFeature"
+    ]
   },
   "depends": {
     "fabricloader": ">=0.20.1",
