@@ -10,5 +10,7 @@
   "key.aura_time.health": "Toggle Health Boost",
   "key.aura_time.refill": "Refill Health and Hunger",
   "key.aura_time.fullbright": "Toggle Fullbright",
-  "key.category.aura_time.main": "Aura Time"
+  "key.aura_time.zoom": "Toggle Zoom",
+  "key.category.aura_time.main": "Aura Time",
+  "key.category.aura_time.zoom": "Aura Time Zoom"
 }
