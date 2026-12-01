@@ -3,7 +3,8 @@
   "package": "com.auratime.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "EntityGlowMixin"
+    "EntityGlowMixin",
+    "GameRendererZoomMixin"
   ],
   "injectors": {
     "defaultRequire": 0
