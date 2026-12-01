@@ -18,6 +18,7 @@ public class AuraConfig {
     public static int healthRegen = 2;      // 0 - 20 (HP per second, 0 = off)
     public static int foodRegen = 1;        // 0 - 20 (hunger points per second, 0 = off)
     public static int refillFood = 20;      // 1 - 20 (hunger level set by the refill key)
+    public static int zoom = 10;            // 1 - 500 (x zoom)
 
     private static Path file() {
         return FabricLoader.getInstance().getConfigDir().resolve("aura_time.properties");
@@ -40,6 +41,7 @@ public class AuraConfig {
             healthRegen = clamp(Integer.parseInt(p.getProperty("healthRegen", "2")), 0, 20);
             foodRegen = clamp(Integer.parseInt(p.getProperty("foodRegen", "1")), 0, 20);
             refillFood = clamp(Integer.parseInt(p.getProperty("refillFood", "20")), 1, 20);
+            zoom = clamp(Integer.parseInt(p.getProperty("zoom", "10")), 1, 500);
         } catch (Exception ignored) {
         }
     }
@@ -56,6 +58,7 @@ public class AuraConfig {
             p.setProperty("healthRegen", Integer.toString(healthRegen));
             p.setProperty("foodRegen", Integer.toString(foodRegen));
             p.setProperty("refillFood", Integer.toString(refillFood));
+            p.setProperty("zoom", Integer.toString(zoom));
             try (OutputStream out = Files.newOutputStream(file())) {
                 p.store(out, "Aura Time config");
             }
